@@ -113,9 +113,12 @@
       font-size: 0.92em;
     }
     pre {
+      max-width: 100%;
       box-sizing: content-box;
-      overflow: hidden;
-      overflow: clip;
+      overflow-x: auto;
+      overflow-y: hidden;
+      overscroll-behavior-x: contain;
+      -webkit-overflow-scrolling: touch;
       white-space: pre;
       overflow-wrap: normal;
       padding: 14px;
@@ -176,6 +179,7 @@
         font-size: 1.12em;
       }
       pre {
+        overflow-x: hidden;
         padding: 14px;
       }
       pre code {
@@ -810,8 +814,19 @@
       }, { passive: true });
     }
     function fitCodeBlocks() {
+      const landscape = window.matchMedia(
+        "(min-width: 640px) and (orientation: landscape)"
+      ).matches;
+      const codeBlocks = Array.from(content.querySelectorAll("pre > code"));
+      if (!landscape) {
+        codeBlocks.forEach((code) => {
+          code.style.removeProperty("transform");
+          code.parentElement.style.removeProperty("height");
+        });
+        return;
+      }
       // Measure unscaled dimensions before writing styles, even after a rotation.
-      const blocks = Array.from(content.querySelectorAll("pre > code"), (code) => {
+      const blocks = codeBlocks.map((code) => {
         const frame = code.parentElement;
         const available = parseFloat(getComputedStyle(frame).width);
         const width = code.offsetWidth;
