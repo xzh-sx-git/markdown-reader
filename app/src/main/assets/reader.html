@@ -56,7 +56,8 @@
     html {
       width: 100%;
       max-width: 100%;
-      overflow-x: hidden;
+      /* WebView needs a scrollable viewport to pan after pinch zoom. */
+      overflow-x: auto;
       background: var(--bg);
     }
     body {
@@ -64,7 +65,6 @@
       max-width: 100%;
       margin: 0;
       padding: 18px 14px 36px;
-      overflow-x: hidden;
       background: var(--bg);
       color: var(--text);
       font-family: sans-serif;
@@ -74,9 +74,11 @@
       touch-action: pan-x pan-y pinch-zoom;
     }
     #content {
+      display: flow-root;
       width: 100%;
       max-width: 100%;
       overflow-x: hidden;
+      overflow-x: clip;
     }
     h1, h2, h3, h4, h5, h6 {
       max-width: 100%;
@@ -179,7 +181,8 @@
         font-size: 1.12em;
       }
       pre {
-        overflow-x: hidden;
+        overflow: hidden;
+        overflow: clip;
         padding: 14px;
       }
       pre code {
@@ -196,6 +199,11 @@
       overscroll-behavior-x: contain;
       -webkit-overflow-scrolling: touch;
       margin: 1em 0;
+    }
+    @media (orientation: landscape) {
+      pre, .table-shell {
+        overscroll-behavior-x: auto;
+      }
     }
     .table-shell table {
       display: table;
