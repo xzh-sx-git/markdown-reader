@@ -381,8 +381,9 @@ public final class ReaderActivity extends Activity {
         landscapeSwitch.setTextSize(15);
         landscapeSwitch.setChecked(landscapeReadingMode);
         content.addView(landscapeSwitch);
+        boolean[] selectedLandscapeReading = {landscapeReadingMode};
         landscapeSwitch.setOnCheckedChangeListener((button, checked) ->
-                setLandscapeReadingMode(checked));
+                selectedLandscapeReading[0] = checked);
 
         Button resetZoomButton = new Button(this);
         resetZoomButton.setText("恢复默认缩放");
@@ -417,6 +418,8 @@ public final class ReaderActivity extends Activity {
             lineHeight = selectedRadioValue(lineGroup, lineHeight);
             String newThemeMode = selectedRadioString(themeGroup, themeMode);
             boolean themeChanged = !newThemeMode.equals(themeMode);
+            boolean newLandscapeReadingMode = selectedLandscapeReading[0];
+            boolean landscapeChanged = newLandscapeReadingMode != landscapeReadingMode;
             themeMode = newThemeMode;
             preferences.edit()
                     .putFloat("font_scale", fontScale)
@@ -425,7 +428,15 @@ public final class ReaderActivity extends Activity {
                     .apply();
             dialog.dismiss();
             if (themeChanged) {
+                if (landscapeChanged) {
+                    landscapeReadingMode = newLandscapeReadingMode;
+                    preferences.edit()
+                            .putBoolean(STATE_LANDSCAPE_READING, landscapeReadingMode)
+                            .apply();
+                }
                 recreate();
+            } else if (landscapeChanged) {
+                setLandscapeReadingMode(newLandscapeReadingMode);
             } else {
                 applyReadingStyle();
             }
