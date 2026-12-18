@@ -94,8 +94,10 @@ public final class ReaderActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        preferences = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
         landscapeReadingMode = savedInstanceState != null
-                && savedInstanceState.getBoolean(STATE_LANDSCAPE_READING, false);
+                ? savedInstanceState.getBoolean(STATE_LANDSCAPE_READING, false)
+                : preferences.getBoolean(STATE_LANDSCAPE_READING, false);
         applyReaderOrientation();
         setContentView(R.layout.activity_reader);
         SystemBarInsets.apply(findViewById(android.R.id.content));
@@ -175,7 +177,6 @@ public final class ReaderActivity extends Activity {
         positionKey = externalDocumentUri != null
                 ? "position:content:" + externalDocumentUri
                 : "position:" + treeUriValue + ":" + documentPath;
-        preferences = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
         themeMode = preferences.getString("theme_mode", "system");
         favoriteStarButton.setEnabled(externalDocumentUri == null || externalDocumentFile != null);
         updateFavoriteButton();
@@ -437,6 +438,9 @@ public final class ReaderActivity extends Activity {
             return;
         }
         landscapeReadingMode = landscape;
+        preferences.edit()
+                .putBoolean(STATE_LANDSCAPE_READING, landscapeReadingMode)
+                .apply();
         if (webView == null) {
             applyReaderOrientation();
             return;
@@ -596,6 +600,8 @@ public final class ReaderActivity extends Activity {
     }
 
     private void applyReadingStyle() {
+        float landscapeLineHeight = Math.max(1.55f, lineHeight * 0.93f);
+        float landscapeCodeLineHeight = Math.max(1.40f, lineHeight * 0.90f * 0.94f);
         String script = "(function(){"
                 + "if(window.__readerCaptureLayoutAnchor){window.__readerCaptureLayoutAnchor();}"
                 + "document.documentElement.style.setProperty('--reader-font-scale',"
@@ -605,13 +611,13 @@ public final class ReaderActivity extends Activity {
                 + String.format(Locale.US, "%.2f", lineHeight)
                 + ");"
                 + "document.documentElement.style.setProperty('--reader-landscape-line-height',"
-                + String.format(Locale.US, "%.2f", lineHeight * 0.93f)
+                + String.format(Locale.US, "%.2f", landscapeLineHeight)
                 + ");"
                 + "document.documentElement.style.setProperty('--reader-code-line-height',"
                 + String.format(Locale.US, "%.2f", lineHeight * 0.90f)
                 + ");"
                 + "document.documentElement.style.setProperty('--reader-landscape-code-line-height',"
-                + String.format(Locale.US, "%.2f", lineHeight * 0.90f * 0.94f)
+                + String.format(Locale.US, "%.2f", landscapeCodeLineHeight)
                 + ");"
                 + "window.dispatchEvent(new Event('resize'));})();";
         webView.evaluateJavascript(script, null);
