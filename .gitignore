@@ -1,0 +1,21 @@
+# Android Studio and local SDK configuration
+.idea/
+*.iml
+local.properties
+.gradle/
+.kotlin/
+build/
+.cxx/
+.externalNativeBuild/
+captures/
+
+# Generated packages and private signing material
+*.apk
+*.aab
+*.jks
+*.keystore
+keystore.properties
+
+# Temporary assistant artifacts
+__codex_temp__/
+__tmp_*

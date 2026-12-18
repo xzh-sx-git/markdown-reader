@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Markdown 阅读器</string>
+    <string name="choose_document_folder">选择文档目录</string>
+    <string name="choose_folder_hint">请选择包含 Markdown 文档和图片的目录</string>
+    <string name="continue_reading">继续阅读</string>
+    <string name="favorites">收藏</string>
+    <string name="favorite_document">收藏文档</string>
+    <string name="favorite_section">收藏章节</string>
+    <string name="favorite_added">已收藏</string>
+    <string name="unfavorite">删除</string>
+    <string name="sort">排序</string>
+    <string name="sort_title">文档排序</string>
+    <string name="sort_recent">最近打开</string>
+    <string name="sort_name">文档名称</string>
+    <string name="sort_modified">修改时间</string>
+    <string name="recent_documents">文档列表</string>
+    <string name="empty_documents">尚未选择文档目录</string>
+    <string name="empty_markdown_documents">此目录中没有 Markdown 文档</string>
+    <string name="scanning_documents">正在扫描文档目录…</string>
+    <string name="back">返回</string>
+    <string name="current_section_default">正文</string>
+    <string name="loading_document">正在加载文档…</string>
+    <string name="document_error">文档加载失败</string>
+    <string name="table_of_contents">目录</string>
+    <string name="reading_settings">Aa</string>
+    <string name="reading_settings_title">阅读设置</string>
+    <string name="search">搜索</string>
+    <string name="global_search_hint">搜索全部文档</string>
+    <string name="search_results">搜索结果</string>
+    <string name="search_no_result">没有找到匹配内容</string>
+    <string name="search_hint">搜索当前文档</string>
+    <string name="search_find">查找</string>
+    <string name="search_previous">上一处</string>
+    <string name="search_next">下一处</string>
+    <string name="close">关闭</string>
+    <string name="toc_title">文档目录</string>
+    <string name="toc_empty">当前文档没有可跳转标题</string>
+</resources>

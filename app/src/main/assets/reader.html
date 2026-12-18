@@ -1,0 +1,904 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=0.10, maximum-scale=8.0, user-scalable=yes, viewport-fit=cover">
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f7f8fa;
+      --text: #1f2329;
+      --muted: #667085;
+      --border: #e5e7eb;
+      --code-bg: #f4f6f8;
+      --quote: #f7f8fa;
+      --link: #2f6bff;
+      --mermaid-bg: #f7f8fa;
+      --reader-font-scale: 1;
+      --reader-line-height: 1.75;
+      --reader-landscape-line-height: 1.63;
+      --reader-code-line-height: 1.58;
+      --reader-landscape-code-line-height: 1.48;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #121212;
+        --text: #e5e7eb;
+        --muted: #a8adb7;
+        --border: #34373b;
+        --code-bg: #202124;
+        --quote: #1c1c1e;
+        --link: #8ab4f8;
+        --mermaid-bg: #1c1c1e;
+      }
+    }
+    * { box-sizing: border-box; }
+    html {
+      width: 100%;
+      max-width: 100%;
+      overflow-x: hidden;
+      background: var(--bg);
+    }
+    body {
+      width: 100%;
+      max-width: 100%;
+      margin: 0;
+      padding: 18px 14px 36px;
+      overflow-x: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: sans-serif;
+      font-size: calc(16px * var(--reader-font-scale, 1));
+      line-height: var(--reader-line-height, 1.75);
+      overflow-wrap: anywhere;
+      touch-action: pan-x pan-y pinch-zoom;
+    }
+    #content {
+      width: 100%;
+      max-width: 100%;
+      overflow-x: hidden;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      max-width: 100%;
+      line-height: 1.35;
+      margin: 1.35em 0 0.55em;
+      color: var(--text);
+    }
+    h1 { font-size: 1.65em; }
+    h2 { font-size: 1.38em; border-bottom: 1px solid var(--border); padding-bottom: 0.25em; }
+    h3 { font-size: 1.16em; }
+    p { margin: 0.8em 0; }
+    a { color: var(--link); }
+    img {
+      display: block;
+      width: auto;
+      max-width: 100%;
+      height: auto;
+      margin: 12px auto;
+      border-radius: 6px;
+    }
+    blockquote {
+      max-width: 100%;
+      margin: 1em 0;
+      padding: 0.1em 1em;
+      color: var(--muted);
+      border-left: 4px solid var(--link);
+      background: var(--quote);
+    }
+    code {
+      padding: 0.12em 0.35em;
+      border-radius: 4px;
+      background: var(--code-bg);
+      font-family: ui-monospace, monospace;
+      font-size: 0.92em;
+    }
+    pre {
+      max-width: 100%;
+      overflow-x: auto;
+      padding: 14px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--code-bg);
+    }
+    pre code {
+      padding: 0;
+      background: transparent;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    @media (max-width: 639px) {
+      body {
+        padding: 16px 12px 32px;
+        font-size: calc(15.5px * var(--reader-font-scale, 1));
+        line-height: var(--reader-line-height, 1.75);
+      }
+      h1 {
+        font-size: 1.55em;
+      }
+      h2 {
+        font-size: 1.32em;
+      }
+      h3 {
+        font-size: 1.12em;
+      }
+      pre {
+        padding: 12px;
+      }
+      pre code {
+        font-size: calc(13px * var(--reader-font-scale, 1));
+        line-height: var(--reader-code-line-height, 1.58);
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+    }
+
+    @media (min-width: 640px) and (orientation: landscape) {
+      body {
+        max-width: 1120px;
+        margin: 0 auto;
+        padding: 18px 30px 36px;
+        font-size: calc(15px * var(--reader-font-scale, 1));
+        line-height: var(--reader-landscape-line-height, 1.63);
+      }
+      #content {
+        max-width: 1120px;
+        margin: 0 auto;
+      }
+      h1 {
+        font-size: 1.55em;
+      }
+      h2 {
+        font-size: 1.32em;
+      }
+      h3 {
+        font-size: 1.12em;
+      }
+      pre {
+        padding: 14px;
+      }
+      pre code {
+        font-size: calc(12.5px * var(--reader-font-scale, 1));
+        line-height: var(--reader-landscape-code-line-height, 1.48);
+        white-space: pre;
+        overflow-wrap: normal;
+      }
+      .table-shell.wide-table {
+        overflow-x: auto;
+      }
+    }
+
+    .table-shell.wide-table table {
+      width: max-content;
+      min-width: 100%;
+    }
+    .table-shell {
+      width: 100%;
+      max-width: 100%;
+      overflow: hidden;
+      margin: 1em 0;
+    }
+    .table-shell table {
+      display: table;
+      width: max-content;
+      min-width: 100%;
+      margin: 0;
+      border-collapse: collapse;
+      transform-origin: top left;
+    }
+    th, td {
+      min-width: 88px;
+      padding: 8px 11px;
+      border: 1px solid var(--border);
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: var(--code-bg); }
+    hr {
+      border: 0;
+      border-top: 1px solid var(--border);
+      margin: 1.5em 0;
+    }
+    .mermaid {
+      width: 100%;
+      max-width: 100%;
+      overflow: hidden;
+      margin: 1em 0;
+      padding: 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--mermaid-bg);
+      text-align: center;
+    }
+    .mermaid svg {
+      display: block;
+      width: 100% !important;
+      max-width: 100% !important;
+      height: auto !important;
+      margin: 0 auto;
+    }
+    .mermaid-error {
+      white-space: pre-wrap;
+      color: #b3261e;
+      text-align: left;
+    }
+    .image-viewer[hidden] {
+      display: none;
+    }
+    .image-viewer {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      background: rgba(0, 0, 0, 0.94);
+    }
+    .image-viewer img {
+      display: block;
+      width: auto;
+      height: auto;
+      max-width: 96vw;
+      max-height: 88vh;
+      object-fit: contain;
+      touch-action: pinch-zoom;
+    }
+    .image-viewer:not([hidden]) {
+      animation: viewer-fade-in 180ms ease-out;
+    }
+    .image-viewer img {
+      animation: viewer-image-in 180ms ease-out;
+    }
+    @keyframes viewer-fade-in {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+    @keyframes viewer-image-in {
+      from { opacity: 0; transform: scale(0.96); }
+      to { opacity: 1; transform: scale(1); }
+    }    .image-viewer-prev,
+    .image-viewer-next {
+      position: fixed;
+      top: 50%;
+      width: 46px;
+      height: 46px;
+      margin-top: -23px;
+      border: 0;
+      border-radius: 50%;
+      color: #fff;
+      background: rgba(255, 255, 255, 0.18);
+      font-size: 30px;
+      line-height: 1;
+    }
+    .image-viewer-prev {
+      left: 12px;
+    }
+    .image-viewer-next {
+      right: 12px;
+    }
+    .image-viewer-counter {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 16px;
+      color: #fff;
+      text-align: center;
+      font-size: 14px;
+    }
+    .image-viewer-close {
+      position: fixed;
+      top: 10px;
+      right: 12px;
+      width: 42px;
+      height: 42px;
+      border: 0;
+      border-radius: 50%;
+      color: #fff;
+      background: rgba(255, 255, 255, 0.18);
+      font-size: 28px;
+      line-height: 1;
+    }
+    mark.search-hit {
+      border-radius: 2px;
+      background: #ffe066;
+      color: #202124;
+    }
+    mark.search-hit-active {
+      background: #f2994a;
+      color: #fff;
+      outline: 2px solid rgba(242, 153, 74, 0.35);
+    }
+    @media (prefers-color-scheme: dark) {
+      mark.search-hit {
+        background: #7a641c;
+        color: #fff;
+      }
+      mark.search-hit-active {
+        background: #c77725;
+        color: #fff;
+      }
+    }    li.task-item {
+      list-style: none;
+    }
+    li.task-item input[type="checkbox"] {
+      margin-right: 8px;
+      vertical-align: middle;
+    }
+    .hljs {
+      color: var(--text);
+      background: transparent;
+    }
+    .hljs-comment,
+    .hljs-quote {
+      color: #7f8c8d;
+    }
+    .hljs-keyword,
+    .hljs-selector-tag,
+    .hljs-literal {
+      color: #8e44ad;
+    }
+    .hljs-string,
+    .hljs-regexp {
+      color: #278b54;
+    }
+    .hljs-number,
+    .hljs-symbol {
+      color: #c35b18;
+    }
+    .hljs-title,
+    .hljs-section {
+      color: #2468b4;
+    }
+    .hljs-attr,
+    .hljs-attribute {
+      color: #9b59b6;
+    }
+    @media (prefers-color-scheme: dark) {
+      .hljs-comment,
+      .hljs-quote {
+        color: #9aa0a6;
+      }
+      .hljs-keyword,
+      .hljs-selector-tag,
+      .hljs-literal {
+        color: #c39bd3;
+      }
+      .hljs-string,
+      .hljs-regexp {
+        color: #7bd88f;
+      }
+      .hljs-number,
+      .hljs-symbol {
+        color: #f0a868;
+      }
+      .hljs-title,
+      .hljs-section {
+        color: #8ab4f8;
+      }
+      .hljs-attr,
+      .hljs-attribute {
+        color: #d7a7ff;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main id="content"></main>
+  <div id="image-viewer" class="image-viewer" hidden>
+    <button id="image-viewer-close" class="image-viewer-close" type="button" aria-label="关闭">×</button>
+    <button id="image-viewer-prev" class="image-viewer-prev" type="button" aria-label="上一张">‹</button>
+    <img id="image-viewer-image" alt="">
+    <button id="image-viewer-next" class="image-viewer-next" type="button" aria-label="下一张">›</button>
+    <div id="image-viewer-counter" class="image-viewer-counter"></div>
+  </div>
+  <script src="https://appassets.local/markdown-it.min.js"></script>
+  <script src="https://appassets.local/mermaid.min.js"></script>
+  <script src="https://appassets.local/highlight.min.js"></script>
+  <script>
+    const themeMode = {{THEME_MODE}};
+    function applyThemeMode(mode) {
+      const root = document.documentElement;
+      const light = {
+        "--bg": "#f7f8fa",
+        "--text": "#1f2329",
+        "--muted": "#667085",
+        "--border": "#e5e7eb",
+        "--code-bg": "#f4f6f8",
+        "--quote": "#f7f8fa",
+        "--link": "#2f6bff",
+        "--mermaid-bg": "#f7f8fa"
+      };
+      const dark = {
+        "--bg": "#121212",
+        "--text": "#e5e7eb",
+        "--muted": "#a8adb7",
+        "--border": "#34373b",
+        "--code-bg": "#202124",
+        "--quote": "#1c1c1e",
+        "--link": "#8ab4f8",
+        "--mermaid-bg": "#1c1c1e"
+      };
+      const values = mode === "dark" ? dark : mode === "light" ? light : null;
+      if (values) {
+        Object.keys(values).forEach((key) => root.style.setProperty(key, values[key]));
+      } else {
+        Object.keys(light).forEach((key) => root.style.removeProperty(key));
+      }
+    }
+    window.__readerSetTheme = applyThemeMode;
+    applyThemeMode(themeMode);
+    const source = {{MARKDOWN_JSON}};
+    const content = document.getElementById("content");
+
+    function wrapTables() {
+      content.querySelectorAll("table").forEach((table) => {
+        if (table.parentElement && table.parentElement.classList.contains("table-shell")) {
+          return;
+        }
+        const shell = document.createElement("div");
+        shell.className = "table-shell";
+        table.parentNode.insertBefore(shell, table);
+        shell.appendChild(table);
+      });
+    }
+
+    function fitTables() {
+      content.querySelectorAll(".table-shell").forEach((shell) => {
+        const table = shell.firstElementChild;
+        if (!table) return;
+        table.style.transform = "none";
+        shell.style.height = "auto";
+
+        if (window.innerWidth >= 640 && window.innerWidth > window.innerHeight) {
+          shell.classList.add("wide-table");
+          table.style.transform = "none";
+          shell.style.height = "auto";
+          return;
+        }
+        shell.classList.remove("wide-table");
+        const availableWidth = shell.clientWidth;
+        const naturalWidth = table.scrollWidth;
+        if (availableWidth > 0 && naturalWidth > availableWidth) {
+          const scale = availableWidth / naturalWidth;
+          table.style.transform = "scale(" + scale + ")";
+          shell.style.height = (table.offsetHeight * scale) + "px";
+        }
+      });
+    }
+
+    function fitMermaid() {
+      content.querySelectorAll(".mermaid > svg").forEach((svg) => {
+        svg.removeAttribute("width");
+        svg.removeAttribute("height");
+      });
+    }
+
+    function encodeSource(value) {
+      const bytes = new TextEncoder().encode(value);
+      let binary = "";
+      bytes.forEach((byte) => {
+        binary += String.fromCharCode(byte);
+      });
+      return btoa(binary)
+        .replace(/\+/g, "-")
+        .replace(/\//g, "_")
+        .replace(/=+$/g, "");
+    }
+
+    function prepareImages() {
+      content.querySelectorAll("img").forEach((image) => {
+        const source = image.getAttribute("src") || "";
+        if (!source || /^(https?:|data:|appassets\.local:)/i.test(source)) {
+          return;
+        }
+        image.src = "https://appassets.local/reader/__source__/" + encodeSource(source);
+      });
+    }
+    function prepareHeadings() {
+      const headings = Array.from(content.querySelectorAll("h1, h2, h3"));
+      window.__readerHeadings = headings.map((heading, index) => {
+        if (!heading.id) {
+          heading.id = "reader-heading-" + index;
+        }
+        return {
+          id: heading.id,
+          text: heading.textContent.trim(),
+          level: Number(heading.tagName.substring(1))
+        };
+      }).filter((heading) => heading.text.length > 0);
+    }
+
+    function prepareTaskLists() {
+      content.querySelectorAll("li").forEach((item) => {
+        const walker = document.createTreeWalker(
+          item,
+          NodeFilter.SHOW_TEXT,
+          {
+            acceptNode: (node) => node.nodeValue.trim()
+              ? NodeFilter.FILTER_ACCEPT
+              : NodeFilter.FILTER_REJECT
+          }
+        );
+        const node = walker.nextNode();
+        if (!node) {
+          return;
+        }
+        const match = node.nodeValue.match(/^\s*\[([ xX])\]\s+/);
+        if (!match) {
+          return;
+        }
+
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.disabled = true;
+        checkbox.checked = /x/i.test(match[1]);
+        if (checkbox.checked) {
+          checkbox.setAttribute("checked", "");
+        }
+        item.insertBefore(checkbox, node);
+        node.nodeValue = node.nodeValue.slice(match[0].length);
+        item.classList.add("task-item");
+      });
+    }
+
+    function highlightCodeBlocks() {
+      if (!window.hljs) {
+        return;
+      }
+      content.querySelectorAll("pre > code").forEach((block) => {
+        if (block.classList.contains("language-mermaid")) {
+          return;
+        }
+        try {
+          window.hljs.highlightElement(block);
+        } catch (error) {
+          // Keep unhighlighted code readable if a language is unsupported.
+        }
+      });
+    }
+
+    const searchState = {
+      marks: [],
+      index: -1
+    };
+
+    function clearSearchHighlights() {
+      document.querySelectorAll("mark.search-hit").forEach((mark) => {
+        const parent = mark.parentNode;
+        while (mark.firstChild) {
+          parent.insertBefore(mark.firstChild, mark);
+        }
+        parent.removeChild(mark);
+        parent.normalize();
+      });
+      searchState.marks = [];
+      searchState.index = -1;
+    }
+
+    function searchStatus() {
+      return JSON.stringify({
+        index: searchState.index >= 0 ? searchState.index + 1 : 0,
+        total: searchState.marks.length
+      });
+    }
+
+    function activateSearchHit(index) {
+      if (searchState.marks.length === 0) {
+        return searchStatus();
+      }
+      const length = searchState.marks.length;
+      searchState.index = ((index % length) + length) % length;
+      searchState.marks.forEach((mark) => mark.classList.remove("search-hit-active"));
+      const active = searchState.marks[searchState.index];
+      active.classList.add("search-hit-active");
+      active.scrollIntoView({ block: "center" });
+      return searchStatus();
+    }
+
+    function highlightSearch(query) {
+      clearSearchHighlights();
+      const normalizedQuery = String(query || "").toLowerCase();
+      if (!normalizedQuery) {
+        return searchStatus();
+      }
+
+      const textNodes = [];
+      const walker = document.createTreeWalker(
+        content,
+        NodeFilter.SHOW_TEXT,
+        {
+          acceptNode: (node) => {
+            const parent = node.parentElement;
+            if (!node.nodeValue.trim()
+                || !parent
+                || parent.closest("script,style,mark,.mermaid,.image-viewer")) {
+              return NodeFilter.FILTER_REJECT;
+            }
+            return NodeFilter.FILTER_ACCEPT;
+          }
+        }
+      );
+      while (walker.nextNode()) {
+        textNodes.push(walker.currentNode);
+      }
+
+      textNodes.forEach((node) => {
+        const text = node.nodeValue;
+        const lowerText = text.toLowerCase();
+        let cursor = 0;
+        let matchAt = lowerText.indexOf(normalizedQuery);
+        if (matchAt < 0) {
+          return;
+        }
+
+        const fragment = document.createDocumentFragment();
+        while (matchAt >= 0) {
+          if (matchAt > cursor) {
+            fragment.appendChild(document.createTextNode(text.slice(cursor, matchAt)));
+          }
+          const mark = document.createElement("mark");
+          mark.className = "search-hit";
+          mark.textContent = text.slice(matchAt, matchAt + normalizedQuery.length);
+          fragment.appendChild(mark);
+          searchState.marks.push(mark);
+          cursor = matchAt + normalizedQuery.length;
+          matchAt = lowerText.indexOf(normalizedQuery, cursor);
+        }
+        if (cursor < text.length) {
+          fragment.appendChild(document.createTextNode(text.slice(cursor)));
+        }
+        node.parentNode.replaceChild(fragment, node);
+      });
+
+      return activateSearchHit(0);
+    }
+
+    window.__readerSearch = highlightSearch;
+    window.__readerSearchNext = () => activateSearchHit(searchState.index + 1);
+    window.__readerSearchPrevious = () => activateSearchHit(searchState.index - 1);
+    window.__readerSearchClear = () => {
+      clearSearchHighlights();
+      return searchStatus();
+    };
+
+    function getCurrentSection() {
+      const headings = window.__readerHeadings || [];
+      const marker = 90;
+      let current = "";
+      headings.forEach((heading) => {
+        const element = document.getElementById(heading.id);
+        const rect = element.getBoundingClientRect();
+        if (rect.top <= marker) {
+          current = heading.text;
+        }
+      });
+      return current || "正文";
+    }
+    let readingAnchorSequence = 0;
+    let pendingLayoutAnchor = null;
+    function captureReaderLayoutAnchor() {
+      const marker = Math.min(100, window.innerHeight * 0.18);
+      const elements = Array.from(content.querySelectorAll(
+        "h1, h2, h3, p, pre, blockquote, .table-shell, ul, ol"
+      ));
+      const anchor = elements.find((element) => {
+        const rect = element.getBoundingClientRect();
+        return rect.bottom > marker && rect.top < window.innerHeight;
+      });
+      const maxScroll = Math.max(
+        1,
+        document.documentElement.scrollHeight - window.innerHeight
+      );
+      const scrollY = Math.max(0, window.scrollY);
+      if (!anchor) {
+        pendingLayoutAnchor = { id: null, top: marker, progress: scrollY / maxScroll };
+        return true;
+      }
+      if (!anchor.dataset.readerAnchorId) {
+        anchor.dataset.readerAnchorId = "reader-anchor-" + readingAnchorSequence++;
+      }
+      pendingLayoutAnchor = {
+        id: anchor.dataset.readerAnchorId,
+        top: anchor.getBoundingClientRect().top,
+        progress: scrollY / maxScroll
+      };
+      return true;
+    }
+    function restoreReaderLayoutAnchor() {
+      const saved = pendingLayoutAnchor;
+      if (!saved) {
+        return;
+      }
+      pendingLayoutAnchor = null;
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        const element = saved.id
+          ? Array.from(content.querySelectorAll("[data-reader-anchor-id]"))
+              .find((candidate) => candidate.dataset.readerAnchorId === saved.id)
+          : null;
+        if (element) {
+          window.scrollBy(0, element.getBoundingClientRect().top - saved.top);
+        } else {
+          const maxScroll = Math.max(
+            0,
+            document.documentElement.scrollHeight - window.innerHeight
+          );
+          window.scrollTo(0, Math.round(saved.progress * maxScroll));
+        }
+        reportReaderProgress();
+      }));
+    }
+    window.__readerCaptureLayoutAnchor = captureReaderLayoutAnchor;
+    window.__readerRestoreLayoutAnchor = restoreReaderLayoutAnchor;
+    function reportReaderProgress() {
+      if (!window.AndroidReader || !window.AndroidReader.reportReaderProgress) {
+        return;
+      }
+      const maxScroll = Math.max(
+        1,
+        document.documentElement.scrollHeight - window.innerHeight
+      );
+      const scrollY = Math.max(0, window.scrollY);
+      const percent = Math.round(Math.min(1, scrollY / maxScroll) * 100);
+      window.AndroidReader.reportReaderProgress(percent, Math.round(scrollY));
+      if (window.AndroidReader.reportReaderSection) {
+        window.AndroidReader.reportReaderSection(getCurrentSection());
+      }
+    }
+
+    function reportReaderReady() {
+      if (window.AndroidReader && window.AndroidReader.reportReaderReady) {
+        window.AndroidReader.reportReaderReady();
+      }
+    }
+    function prepareImageViewer() {
+      const viewer = document.getElementById("image-viewer");
+      const viewerImage = document.getElementById("image-viewer-image");
+      const closeButton = document.getElementById("image-viewer-close");
+      const previousButton = document.getElementById("image-viewer-prev");
+      const nextButton = document.getElementById("image-viewer-next");
+      const counter = document.getElementById("image-viewer-counter");
+      const images = Array.from(content.querySelectorAll("img"));
+      let currentIndex = 0;
+
+      function updateViewer() {
+        const image = images[currentIndex];
+        if (!image) {
+          return;
+        }
+        viewerImage.src = image.src;
+        counter.textContent = (currentIndex + 1) + " / " + images.length;
+      }
+
+      function openViewer(index) {
+        if (images.length === 0) {
+          return;
+        }
+        currentIndex = Math.max(0, Math.min(index, images.length - 1));
+        updateViewer();
+        viewer.hidden = false;
+      }
+
+      function closeViewer() {
+        viewer.hidden = true;
+        viewerImage.removeAttribute("src");
+      }
+
+      function moveViewer(delta) {
+        if (images.length === 0) {
+          return;
+        }
+        currentIndex = (currentIndex + delta + images.length) % images.length;
+        updateViewer();
+      }
+
+      images.forEach((image, index) => {
+        image.addEventListener("click", () => openViewer(index));
+      });
+
+      closeButton.addEventListener("click", closeViewer);
+      previousButton.addEventListener("click", () => moveViewer(-1));
+      nextButton.addEventListener("click", () => moveViewer(1));
+      viewer.addEventListener("click", (event) => {
+        if (event.target === viewer) {
+          closeViewer();
+        }
+      });
+
+      let swipeStartX = null;
+      let swipeStartY = null;
+      viewer.addEventListener("touchstart", (event) => {
+        const touch = event.changedTouches[0];
+        swipeStartX = touch.clientX;
+        swipeStartY = touch.clientY;
+      }, { passive: true });
+      viewer.addEventListener("touchend", (event) => {
+        if (swipeStartX === null || swipeStartY === null) {
+          return;
+        }
+        const touch = event.changedTouches[0];
+        const deltaX = touch.clientX - swipeStartX;
+        const deltaY = touch.clientY - swipeStartY;
+        swipeStartX = null;
+        swipeStartY = null;
+        if (Math.abs(deltaX) > 45 && Math.abs(deltaX) > Math.abs(deltaY)) {
+          moveViewer(deltaX < 0 ? 1 : -1);
+        }
+      }, { passive: true });
+    }
+    function fitAll() {
+      wrapTables();
+      fitTables();
+      fitMermaid();
+    }
+
+    try {
+      const md = window.markdownit({
+        html: false,
+        linkify: true,
+        breaks: false,
+        typographer: false
+      });
+      content.innerHTML = md.render(source);
+      prepareImages();
+      prepareTaskLists();
+      highlightCodeBlocks();
+      prepareHeadings();
+      prepareImageViewer();
+
+      const blocks = Array.from(content.querySelectorAll("pre > code.language-mermaid"));
+      blocks.forEach((code) => {
+        const pre = code.parentElement;
+        const diagram = document.createElement("div");
+        diagram.className = "mermaid";
+        diagram.textContent = code.textContent;
+        pre.replaceWith(diagram);
+      });
+
+      fitAll();
+      reportReaderProgress();
+
+      if (window.mermaid && document.querySelector(".mermaid")) {
+        window.mermaid.initialize({
+          startOnLoad: false,
+          securityLevel: "strict",
+          theme: window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "default"
+        });
+        window.mermaid.run({ querySelector: ".mermaid" }).then(() => {
+          fitAll();
+          reportReaderProgress();
+          reportReaderReady();
+        }).catch((error) => {
+          document.querySelectorAll(".mermaid").forEach((diagram) => {
+            diagram.classList.add("mermaid-error");
+            diagram.textContent = "Mermaid 渲染失败：" + error;
+          });
+          reportReaderReady();
+        });
+      }
+
+      window.addEventListener("resize", () => {
+        fitAll();
+        restoreReaderLayoutAnchor();
+        reportReaderProgress();
+      });
+      window.addEventListener("scroll", reportReaderProgress, { passive: true });
+      window.addEventListener("load", () => {
+        fitAll();
+        reportReaderProgress();
+        if (!document.querySelector(".mermaid")) {
+          reportReaderReady();
+        }
+      });
+      if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(fitAll);
+      }
+    } catch (error) {
+      content.innerHTML = "";
+      const message = document.createElement("pre");
+      message.className = "mermaid-error";
+      message.textContent = "文档渲染失败：" + error;
+      content.appendChild(message);
+    }
+  </script>
+</body>
+</html>
