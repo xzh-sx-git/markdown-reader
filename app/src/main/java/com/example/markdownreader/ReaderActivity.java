@@ -2,20 +2,26 @@ package com.example.markdownreader;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Context;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
+import android.content.res.ColorStateList;
+import android.content.res.Configuration;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.Editable;
 import android.text.TextWatcher;
+import android.util.TypedValue;
 import android.view.GestureDetector;
 import android.view.MotionEvent;
 import android.view.Gravity;
+import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -26,11 +32,12 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
+import android.widget.ImageButton;
+import android.widget.ImageView;
 import android.widget.ListView;
 import android.widget.EditText;
 import android.widget.LinearLayout;
-import android.widget.RadioButton;
-import android.widget.RadioGroup;
+import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
@@ -47,6 +54,7 @@ import java.util.List;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Locale;
 
 public final class ReaderActivity extends Activity {
@@ -62,6 +70,9 @@ public final class ReaderActivity extends Activity {
 
     private static final String PREFS_NAME = "reader_state";
     private static final String STATE_LANDSCAPE_READING = "landscape_reading";
+    private static final float[] FONT_FACTORS = {0.90f, 1.00f, 1.15f};
+    private static final float[] LINE_HEIGHTS = {1.55f, 1.75f, 1.95f};
+    private static final String[] THEME_MODES = {"system", "light", "dark"};
 
     private WebView webView;
     private LinearLayout searchBar;
@@ -79,10 +90,13 @@ public final class ReaderActivity extends Activity {
     private TextView loadingView;
     private View loadingContainer;
     private TextView sectionView;
-    private Button favoriteStarButton;
+    private ProgressBar progressTrack;
+    private ImageButton favoriteStarButton;
     private float fontScale = 1.0f;
     private float lineHeight = 1.75f;
     private int lastScrollY;
+    private int lastReportedPercent;
+    private String lastReportedSection = "";
     private boolean readerReady;
     private boolean initialPositionRestored;
     private String initialSearchQuery;
@@ -90,6 +104,24 @@ public final class ReaderActivity extends Activity {
     private String themeMode = "system";
     private GestureDetector progressGestureDetector;
     private boolean landscapeReadingMode;
+
+    @Override
+    protected void attachBaseContext(Context newBase) {
+        String mode = newBase.getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                .getString("theme_mode", "system");
+        if ("dark".equals(mode) || "light".equals(mode)) {
+            Configuration configuration =
+                    new Configuration(newBase.getResources().getConfiguration());
+            configuration.uiMode =
+                    (configuration.uiMode & ~Configuration.UI_MODE_NIGHT_MASK)
+                            | ("dark".equals(mode)
+                            ? Configuration.UI_MODE_NIGHT_YES
+                            : Configuration.UI_MODE_NIGHT_NO);
+            super.attachBaseContext(newBase.createConfigurationContext(configuration));
+        } else {
+            super.attachBaseContext(newBase);
+        }
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -103,9 +135,9 @@ public final class ReaderActivity extends Activity {
         SystemBarInsets.apply(findViewById(android.R.id.content));
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
-        Button backButton = findViewById(R.id.back_button);
-        Button tocButton = findViewById(R.id.toc_button);
-        Button searchButton = findViewById(R.id.search_button);
+        ImageButton backButton = findViewById(R.id.back_button);
+        ImageButton tocButton = findViewById(R.id.toc_button);
+        ImageButton searchButton = findViewById(R.id.search_button);
         TextView titleView = findViewById(R.id.document_title);
         loadingView = findViewById(R.id.loading_view);
         webView = findViewById(R.id.web_view);
@@ -113,6 +145,7 @@ public final class ReaderActivity extends Activity {
         searchInput = findViewById(R.id.search_input);
         searchStatus = findViewById(R.id.search_status);
         progressView = findViewById(R.id.reading_progress);
+        progressTrack = findViewById(R.id.reading_progress_track);
         loadingContainer = findViewById(R.id.loading_container);
         sectionView = findViewById(R.id.current_section);
         progressGestureDetector = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
@@ -185,6 +218,8 @@ public final class ReaderActivity extends Activity {
         markLastDocumentOpened();
         fontScale = preferences.getFloat("font_scale", 1.0f);
         lineHeight = preferences.getFloat("line_height", 1.75f);
+        lastReportedPercent = 0;
+        lastReportedSection = "";
 
         titleView.setText(documentName != null ? documentName : (documentPath != null ? documentPath : "文档"));
         backButton.setOnClickListener(view -> finish());
@@ -304,6 +339,8 @@ public final class ReaderActivity extends Activity {
         if (window != null) {
             window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
             window.setGravity(Gravity.BOTTOM);
+            window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            window.setDimAmount(0.32f);
             window.getAttributes().windowAnimations = R.style.PanelAnimations;
             window.setLayout(
                     ViewGroup.LayoutParams.MATCH_PARENT,
@@ -311,100 +348,76 @@ public final class ReaderActivity extends Activity {
         }
     }
     private void showReadingSettings() {
-        LinearLayout content = new LinearLayout(this);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setBackgroundResource(R.drawable.panel_background);
-        int padding = Math.round(24 * getResources().getDisplayMetrics().density);
-        content.setPadding(padding, padding, padding, padding);
+        LinearLayout content = PanelUi.createSheet(this);
+        ImageButton closeButton = PanelUi.addHeader(
+                this, content, getString(R.string.reading_settings_title));
 
-        TextView fontLabel = new TextView(this);
-        fontLabel.setText("字号");
-        fontLabel.setTextSize(16);
-        content.addView(fontLabel);
+        int[] fontSelection = {nearestIndex(FONT_FACTORS, fontScale)};
+        int[] lineSelection = {nearestIndex(LINE_HEIGHTS, lineHeight)};
+        int[] themeSelection = {themeIndex(themeMode)};
 
-        RadioGroup fontGroup = new RadioGroup(this);
-        fontGroup.setOrientation(RadioGroup.HORIZONTAL);
-        addRadioOption(fontGroup, "小", 0.90f, fontScale);
-        addRadioOption(fontGroup, "标准", 1.00f, fontScale);
-        addRadioOption(fontGroup, "大", 1.15f, fontScale);
-        content.addView(fontGroup);
+        content.addView(PanelUi.sectionLabel(
+                this, getString(R.string.reading_settings_font_size), 8),
+                PanelUi.labelParams(this, 8));
+        content.addView(createSegmentedControl(
+                new String[]{"小", "标准", "大"}, fontSelection));
 
-        TextView lineLabel = new TextView(this);
-        lineLabel.setText("行距");
-        lineLabel.setTextSize(16);
-        LinearLayout.LayoutParams lineLabelParams =
-                new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT);
-        lineLabelParams.topMargin = padding / 2;
-        lineLabel.setLayoutParams(lineLabelParams);
-        content.addView(lineLabel);
+        content.addView(PanelUi.sectionLabel(
+                this, getString(R.string.reading_settings_line_height), 14),
+                PanelUi.labelParams(this, 14));
+        content.addView(createSegmentedControl(
+                new String[]{"紧凑", "标准", "宽松"}, lineSelection));
 
-        RadioGroup lineGroup = new RadioGroup(this);
-        lineGroup.setOrientation(RadioGroup.HORIZONTAL);
-        addRadioOption(lineGroup, "紧凑", 1.55f, lineHeight);
-        addRadioOption(lineGroup, "标准", 1.75f, lineHeight);
-        addRadioOption(lineGroup, "宽松", 1.95f, lineHeight);
-        content.addView(lineGroup);
+        content.addView(PanelUi.sectionLabel(
+                this, getString(R.string.reading_settings_theme), 14),
+                PanelUi.labelParams(this, 14));
+        content.addView(createSegmentedControl(
+                new String[]{"跟随系统", "浅色", "深色"}, themeSelection));
 
-        TextView themeLabel = new TextView(this);
-        themeLabel.setText("主题");
-        themeLabel.setTextSize(16);
-        LinearLayout.LayoutParams themeLabelParams =
-                new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT);
-        themeLabelParams.topMargin = padding / 2;
-        themeLabel.setLayoutParams(themeLabelParams);
-        content.addView(themeLabel);
-
-        RadioGroup themeGroup = new RadioGroup(this);
-        themeGroup.setOrientation(RadioGroup.HORIZONTAL);
-        addStringRadioOption(themeGroup, "跟随系统", "system", themeMode);
-        addStringRadioOption(themeGroup, "浅色", "light", themeMode);
-        addStringRadioOption(themeGroup, "深色", "dark", themeMode);
-        content.addView(themeGroup);
-
-        TextView orientationLabel = new TextView(this);
-        orientationLabel.setText("屏幕方向");
-        orientationLabel.setTextSize(16);
-        LinearLayout.LayoutParams orientationLabelParams =
-                new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT);
-        orientationLabelParams.topMargin = padding / 2;
-        orientationLabel.setLayoutParams(orientationLabelParams);
-        content.addView(orientationLabel);
+        content.addView(PanelUi.sectionLabel(
+                this, getString(R.string.reading_settings_orientation), 14),
+                PanelUi.labelParams(this, 14));
 
         Switch landscapeSwitch = new Switch(this);
-        landscapeSwitch.setText("横屏阅读");
-        landscapeSwitch.setTextSize(15);
+        landscapeSwitch.setText(R.string.reading_settings_landscape);
+        landscapeSwitch.setTextColor(getColor(R.color.text_primary));
+        landscapeSwitch.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
         landscapeSwitch.setChecked(landscapeReadingMode);
-        content.addView(landscapeSwitch);
-        boolean[] selectedLandscapeReading = {landscapeReadingMode};
-        landscapeSwitch.setOnCheckedChangeListener((button, checked) ->
-                selectedLandscapeReading[0] = checked);
+        landscapeSwitch.setThumbTintList(getColorStateList(R.color.switch_thumb_tint));
+        landscapeSwitch.setTrackTintList(getColorStateList(R.color.switch_track_tint));
+        content.addView(landscapeSwitch, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, PanelUi.dp(this, 44)));
 
         Button resetZoomButton = new Button(this);
-        resetZoomButton.setText("恢复默认缩放");
-        LinearLayout.LayoutParams resetZoomParams =
-                new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT);
-        resetZoomParams.topMargin = padding / 3;
-        resetZoomButton.setLayoutParams(resetZoomParams);
-        content.addView(resetZoomButton);
+        resetZoomButton.setText(R.string.reading_settings_reset_zoom);
+        resetZoomButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        resetZoomButton.setTextColor(getColor(R.color.primary));
+        resetZoomButton.setAllCaps(false);
+        resetZoomButton.setBackgroundResource(R.drawable.button_secondary);
+        resetZoomButton.setStateListAnimator(null);
+        resetZoomButton.setMinWidth(0);
+        resetZoomButton.setMinHeight(0);
+        resetZoomButton.setPadding(0, 0, 0, 0);
+        LinearLayout.LayoutParams resetParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, PanelUi.dp(this, 46));
+        resetParams.topMargin = PanelUi.dp(this, 14);
+        content.addView(resetZoomButton, resetParams);
         resetZoomButton.setOnClickListener(view -> resetWebViewZoom());
 
         Button doneButton = new Button(this);
-        doneButton.setText("完成");
-        LinearLayout.LayoutParams doneParams =
-                new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT);
-        doneParams.topMargin = padding / 2;
-        doneButton.setLayoutParams(doneParams);
-        content.addView(doneButton);
+        doneButton.setText(R.string.done);
+        doneButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
+        doneButton.setTextColor(getColor(R.color.on_primary));
+        doneButton.setAllCaps(false);
+        doneButton.setBackgroundResource(R.drawable.button_primary);
+        doneButton.setStateListAnimator(null);
+        doneButton.setMinWidth(0);
+        doneButton.setMinHeight(0);
+        doneButton.setPadding(0, 0, 0, 0);
+        LinearLayout.LayoutParams doneParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, PanelUi.dp(this, 48));
+        doneParams.topMargin = PanelUi.dp(this, 10);
+        content.addView(doneButton, doneParams);
 
         ScrollView scrollView = new ScrollView(this);
         scrollView.setFillViewport(true);
@@ -413,12 +426,13 @@ public final class ReaderActivity extends Activity {
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setView(scrollView)
                 .create();
+        closeButton.setOnClickListener(view -> dialog.dismiss());
         doneButton.setOnClickListener(view -> {
-            fontScale = selectedRadioValue(fontGroup, fontScale);
-            lineHeight = selectedRadioValue(lineGroup, lineHeight);
-            String newThemeMode = selectedRadioString(themeGroup, themeMode);
+            fontScale = FONT_FACTORS[fontSelection[0]];
+            lineHeight = LINE_HEIGHTS[lineSelection[0]];
+            String newThemeMode = THEME_MODES[themeSelection[0]];
             boolean themeChanged = !newThemeMode.equals(themeMode);
-            boolean newLandscapeReadingMode = selectedLandscapeReading[0];
+            boolean newLandscapeReadingMode = landscapeSwitch.isChecked();
             boolean landscapeChanged = newLandscapeReadingMode != landscapeReadingMode;
             themeMode = newThemeMode;
             preferences.edit()
@@ -493,9 +507,11 @@ public final class ReaderActivity extends Activity {
             return;
         }
         boolean favorite = isCurrentDocumentFavorite();
-        favoriteStarButton.setText(favorite ? "★" : "☆");
-        favoriteStarButton.setTextColor(getResources().getColor(
-                favorite ? R.color.primary : R.color.text_secondary));
+        favoriteStarButton.setImageResource(
+                favorite ? R.drawable.ic_star_filled : R.drawable.ic_star_outline);
+        favoriteStarButton.setImageTintList(ColorStateList.valueOf(getColor(
+                favorite ? R.color.primary : R.color.text_secondary)));
+        favoriteStarButton.setAlpha(favoriteStarButton.isEnabled() ? 1f : 0.38f);
     }
 
     private boolean isCurrentDocumentFavorite() {
@@ -573,41 +589,71 @@ public final class ReaderActivity extends Activity {
         Toast.makeText(this, R.string.favorite_added, Toast.LENGTH_SHORT).show();
     }
 
-    private void addStringRadioOption(RadioGroup group, String label, String value, String selected) {
-        RadioButton button = new RadioButton(this);
-        button.setId(View.generateViewId());
-        button.setText(label);
-        button.setTag(value);
-        group.addView(button);
-        button.setChecked(value.equals(selected));
-    }
-    private String selectedRadioString(RadioGroup group, String fallback) {
-        int checkedId = group.getCheckedRadioButtonId();
-        if (checkedId == View.NO_ID) {
-            return fallback;
+    private LinearLayout createSegmentedControl(String[] labels, final int[] selectedIndex) {
+        LinearLayout group = new LinearLayout(this);
+        group.setOrientation(LinearLayout.HORIZONTAL);
+        group.setBaselineAligned(false);
+        final TextView[] options = new TextView[labels.length];
+        for (int index = 0; index < labels.length; index++) {
+            TextView option = new TextView(this);
+            option.setText(labels[index]);
+            option.setGravity(Gravity.CENTER);
+            option.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+            option.setSingleLine(true);
+            option.setIncludeFontPadding(false);
+            option.setClickable(true);
+            option.setFocusable(true);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                    0, PanelUi.dp(this, 40), 1f);
+            params.leftMargin = index == 0 ? 0 : PanelUi.dp(this, 3);
+            params.rightMargin = index == labels.length - 1 ? 0 : PanelUi.dp(this, 3);
+            option.setLayoutParams(params);
+            final int selected = index;
+            option.setOnClickListener(view -> {
+                selectedIndex[0] = selected;
+                for (int optionIndex = 0; optionIndex < options.length; optionIndex++) {
+                    styleOption(options[optionIndex], optionIndex == selectedIndex[0]);
+                }
+            });
+            group.addView(option);
+            options[index] = option;
         }
-        View checked = group.findViewById(checkedId);
-        return checked instanceof RadioButton
-                ? String.valueOf(checked.getTag())
-                : fallback;
-    }
-    private void addRadioOption(RadioGroup group, String label, float value, float selected) {
-        RadioButton button = new RadioButton(this);
-        button.setId(View.generateViewId());
-        button.setText(label);
-        button.setTag(value);
-        group.addView(button);
-        button.setChecked(Math.abs(selected - value) < 0.01f);
-    }
-    private float selectedRadioValue(RadioGroup group, float fallback) {
-        int checkedId = group.getCheckedRadioButtonId();
-        if (checkedId == View.NO_ID) {
-            return fallback;
+        for (int index = 0; index < options.length; index++) {
+            styleOption(options[index], index == selectedIndex[0]);
         }
-        View checked = group.findViewById(checkedId);
-        return checked instanceof RadioButton
-                ? (Float) checked.getTag()
-                : fallback;
+        return group;
+    }
+
+    private void styleOption(TextView option, boolean selected) {
+        option.setBackgroundResource(selected
+                ? R.drawable.bg_option_selected
+                : R.drawable.bg_option_unselected);
+        option.setTextColor(getColor(selected ? R.color.primary : R.color.text_secondary));
+        option.setTypeface(Typeface.create(
+                selected ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
+        option.setSelected(selected);
+    }
+
+    private static int nearestIndex(float[] values, float selected) {
+        int best = 0;
+        float distance = Float.MAX_VALUE;
+        for (int index = 0; index < values.length; index++) {
+            float current = Math.abs(values[index] - selected);
+            if (current < distance) {
+                distance = current;
+                best = index;
+            }
+        }
+        return best;
+    }
+
+    private static int themeIndex(String mode) {
+        for (int index = 0; index < THEME_MODES.length; index++) {
+            if (THEME_MODES[index].equals(mode)) {
+                return index;
+            }
+        }
+        return 0;
     }
 
     private void applyReadingStyle() {
@@ -643,13 +689,15 @@ public final class ReaderActivity extends Activity {
         int maxScroll = Math.max(1, contentHeight - viewportHeight);
         int safeScroll = Math.max(0, Math.min(scrollY, maxScroll));
         int percent = Math.round(safeScroll * 100f / maxScroll);
-        progressView.setText("阅读进度 " + percent + "%");
+        progressView.setText(percent + "%");
+        if (progressTrack != null) {
+            progressTrack.setProgress(percent);
+        }
     }
     private void setupSearch() {
-        Button findButton = findViewById(R.id.search_find);
-        Button previousButton = findViewById(R.id.search_previous);
-        Button nextButton = findViewById(R.id.search_next);
-        Button closeButton = findViewById(R.id.search_close);
+        ImageButton previousButton = findViewById(R.id.search_previous);
+        ImageButton nextButton = findViewById(R.id.search_next);
+        ImageButton closeButton = findViewById(R.id.search_close);
 
         searchInput.setOnEditorActionListener((view, actionId, event) -> {
             if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) {
@@ -678,7 +726,6 @@ public final class ReaderActivity extends Activity {
                 }
             }
         });
-        findButton.setOnClickListener(view -> performSearch());
         previousButton.setOnClickListener(view -> moveSearch(false));
         nextButton.setOnClickListener(view -> moveSearch(true));
         closeButton.setOnClickListener(view -> closeSearch());
@@ -762,53 +809,95 @@ public final class ReaderActivity extends Activity {
                             return;
                         }
 
-                        String[] names = new String[headings.length()];
-                        String[] ids = new String[headings.length()];
+                        ArrayList<TocItem> items = new ArrayList<>();
                         for (int index = 0; index < headings.length(); index++) {
                             JSONObject heading = headings.getJSONObject(index);
-                            int level = heading.optInt("level", 1);
-                            String prefix = level >= 3 ? "　　" : level == 2 ? "　" : "";
-                            names[index] = prefix + heading.optString("text", "");
-                            ids[index] = heading.optString("id", "");
+                            String text = heading.optString("text", "").trim();
+                            if (!text.isEmpty()) {
+                                items.add(new TocItem(
+                                        text,
+                                        heading.optInt("level", 1),
+                                        heading.optString("id", "")));
+                            }
+                        }
+                        if (items.isEmpty()) {
+                            Toast.makeText(this, R.string.toc_empty, Toast.LENGTH_SHORT).show();
+                            return;
                         }
 
-                        LinearLayout panel = new LinearLayout(this);
-                        panel.setOrientation(LinearLayout.VERTICAL);
-                        panel.setBackgroundResource(R.drawable.panel_background);
-                        int padding = Math.round(20 * getResources().getDisplayMetrics().density);
-                        panel.setPadding(padding, padding, padding, padding);
-
-                        TextView title = new TextView(this);
-                        title.setText(R.string.toc_title);
-                        title.setTextSize(20);
-                        title.setTextColor(getResources().getColor(R.color.text_primary));
-                        title.setPadding(0, 0, 0, padding / 2);
-                        panel.addView(title);
+                        final int activeIndex = findCurrentHeading(items);
+                        LinearLayout panel = PanelUi.createSheet(this);
+                        ImageButton closeButton = PanelUi.addHeader(
+                                this, panel, getString(R.string.toc_title));
 
                         ListView list = new ListView(this);
-                        list.setAdapter(new ArrayAdapter<>(
-                                this,
-                                android.R.layout.simple_list_item_1,
-                                names));
+                        list.setDivider(null);
+                        list.setDividerHeight(0);
+                        list.setSelector(new ColorDrawable(Color.TRANSPARENT));
+                        list.setClipToPadding(false);
+                        list.setPadding(0, PanelUi.dp(this, 2), 0, 0);
+                        list.setAdapter(new ArrayAdapter<TocItem>(
+                                this, R.layout.item_toc, items) {
+                            @Override
+                            public View getView(int position, View convertView, ViewGroup parent) {
+                                View row = convertView;
+                                if (row == null) {
+                                    row = LayoutInflater.from(getContext()).inflate(
+                                            R.layout.item_toc, parent, false);
+                                }
+                                TocItem item = getItem(position);
+                                if (item == null) {
+                                    return row;
+                                }
+                                int level = Math.max(1, Math.min(3, item.level));
+                                row.setPadding(
+                                        PanelUi.dp(ReaderActivity.this, 8 + (level - 1) * 16),
+                                        0,
+                                        PanelUi.dp(ReaderActivity.this, 8),
+                                        0);
+                                TextView text = row.findViewById(R.id.toc_item_text);
+                                View indicator = row.findViewById(R.id.toc_indicator);
+                                text.setText(item.text);
+                                text.setTextSize(TypedValue.COMPLEX_UNIT_SP,
+                                        level == 1 ? 15f : level == 2 ? 14f : 13.5f);
+                                boolean active = position == activeIndex;
+                                if (active) {
+                                    row.setBackgroundResource(R.drawable.bg_toc_active);
+                                    indicator.setVisibility(View.VISIBLE);
+                                    text.setTextColor(getColor(R.color.primary));
+                                    text.setTypeface(Typeface.create(
+                                            "sans-serif-medium", Typeface.NORMAL));
+                                } else {
+                                    PanelUi.applySelectableBackground(ReaderActivity.this, row);
+                                    indicator.setVisibility(View.INVISIBLE);
+                                    text.setTextColor(getColor(level <= 2
+                                            ? R.color.text_primary
+                                            : R.color.text_secondary));
+                                    text.setTypeface(Typeface.create(
+                                            level == 1 ? "sans-serif-medium" : "sans-serif",
+                                            Typeface.NORMAL));
+                                }
+                                return row;
+                            }
+                        });
+                        if (activeIndex > 0) {
+                            final int selection = Math.max(0, activeIndex - 1);
+                            list.post(() -> list.setSelection(selection));
+                        }
+                        int rowHeight = PanelUi.dp(this, 46);
                         int desiredHeight = Math.min(
-                                Math.round(420 * getResources().getDisplayMetrics().density),
-                                Math.max(
-                                        Math.round(120 * getResources().getDisplayMetrics().density),
-                                        names.length * Math.round(52 * getResources().getDisplayMetrics().density)));
+                                PanelUi.dp(this, 420),
+                                Math.max(rowHeight, items.size() * rowHeight));
                         panel.addView(list, new LinearLayout.LayoutParams(
                                 ViewGroup.LayoutParams.MATCH_PARENT,
                                 desiredHeight));
-
-                        Button closeButton = new Button(this);
-                        closeButton.setText(R.string.close);
-                        panel.addView(closeButton);
 
                         AlertDialog dialog = new AlertDialog.Builder(this)
                                 .setView(panel)
                                 .create();
                         list.setOnItemClickListener((parent, view, which, id) -> {
                             dialog.dismiss();
-                            jumpToHeading(ids[which]);
+                            jumpToHeading(items.get(which).id);
                         });
                         closeButton.setOnClickListener(view -> dialog.dismiss());
                         showBottomDialog(dialog);
@@ -817,6 +906,32 @@ public final class ReaderActivity extends Activity {
                     }
                 });
     }
+
+    private int findCurrentHeading(List<TocItem> items) {
+        String current = sectionView == null ? "" : String.valueOf(sectionView.getText()).trim();
+        if (current.isEmpty() || "正文".equals(current)) {
+            return -1;
+        }
+        for (int index = 0; index < items.size(); index++) {
+            if (current.equals(items.get(index).text.trim())) {
+                return index;
+            }
+        }
+        return -1;
+    }
+
+    private static final class TocItem {
+        final String text;
+        final int level;
+        final String id;
+
+        TocItem(String text, int level, String id) {
+            this.text = text;
+            this.level = level;
+            this.id = id;
+        }
+    }
+
     private void jumpToHeading(String headingId) {
         if (headingId == null || headingId.isEmpty()) {
             return;
@@ -831,8 +946,12 @@ public final class ReaderActivity extends Activity {
     public void reportReaderProgress(int percent, int scrollY) {
         runOnUiThread(() -> {
             lastScrollY = Math.max(0, scrollY);
+            lastReportedPercent = Math.max(0, Math.min(100, percent));
             if (progressView != null) {
-                progressView.setText(percent + "%");
+                progressView.setText(lastReportedPercent + "%");
+            }
+            if (progressTrack != null) {
+                progressTrack.setProgress(lastReportedPercent);
             }
         });
     }
@@ -840,8 +959,11 @@ public final class ReaderActivity extends Activity {
     @JavascriptInterface
     public void reportReaderSection(String section) {
         runOnUiThread(() -> {
+            lastReportedSection = section == null || section.trim().isEmpty()
+                    ? "正文"
+                    : section.trim();
             if (sectionView != null) {
-                sectionView.setText(section == null || section.trim().isEmpty() ? "正文" : section);
+                sectionView.setText(lastReportedSection);
             }
         });
     }
@@ -852,6 +974,7 @@ public final class ReaderActivity extends Activity {
             if (favoriteStarButton != null
                     && (externalDocumentUri == null || externalDocumentFile != null)) {
                 favoriteStarButton.setEnabled(true);
+                updateFavoriteButton();
             }
             restoreReadingPosition();
             if (initialSearchQuery != null && !initialSearchQuery.trim().isEmpty()) {
@@ -943,8 +1066,8 @@ public final class ReaderActivity extends Activity {
         if (!readerReady || preferences == null || positionKey == null) {
             return;
         }
+        savePosition(lastScrollY);
         if (webView == null) {
-            savePosition(lastScrollY);
             return;
         }
         webView.evaluateJavascript("window.scrollY", value -> {
@@ -959,7 +1082,11 @@ public final class ReaderActivity extends Activity {
 
     private void savePosition(int scrollY) {
         lastScrollY = Math.max(0, scrollY);
-        preferences.edit().putInt(positionKey, lastScrollY).apply();
+        preferences.edit()
+                .putInt(positionKey, lastScrollY)
+                .putInt("last_progress_percent", Math.max(0, Math.min(100, lastReportedPercent)))
+                .putString("last_section", lastReportedSection == null ? "" : lastReportedSection)
+                .apply();
     }
 
     @Override

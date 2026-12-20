@@ -3,10 +3,15 @@ package com.example.markdownreader;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.app.AlertDialog;
+import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
+import android.content.res.Configuration;
 import android.graphics.Color;
+import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -14,19 +19,24 @@ import android.os.Looper;
 import android.provider.DocumentsContract;
 import android.text.Editable;
 import android.text.TextWatcher;
+import android.util.TypedValue;
 import android.view.LayoutInflater;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.Window;
+import android.view.WindowManager;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ImageButton;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -50,28 +60,77 @@ public final class MainActivity extends Activity {
     private static final String SORT_RECENT = "recent";
     private static final String SORT_NAME = "name";
     private static final String SORT_MODIFIED = "modified";
+    private static final int ROW_GROUP = 0;
+    private static final int ROW_DOCUMENT = 1;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private Uri treeUri;
     private List<DocumentEntry> documents = new ArrayList<>();
+    private final List<HomeRow> homeRows = new ArrayList<>();
     private List<DocumentSearchResult> searchResults = new ArrayList<>();
-    private ArrayAdapter<DocumentEntry> adapter;
+    private ArrayAdapter<HomeRow> adapter;
     private ArrayAdapter<DocumentSearchResult> searchAdapter;
     private SharedPreferences preferences;
     private SharedPreferences readerPreferences;
     private String sortMode = SORT_RECENT;
+    private String appliedThemeMode = "system";
     private boolean searchMode;
     private volatile int searchGeneration;
     private volatile boolean loadingDocuments;
     private Handler searchDebounce;
     private Runnable searchRunnable;
-    private Button continueButton;
+    private View continueCard;
+    private TextView continueTitle;
+    private TextView continueMeta;
+    private TextView continuePercent;
+    private ProgressBar continueProgress;
     private EditText globalSearchInput;
     private LinearLayout globalSearchBar;
     private TextView documentSectionTitle;
+    private TextView documentCountView;
     private TextView searchResultsHint;
     private TextView emptyView;
     private ListView documentList;
+
+    private static final class HomeRow {
+        final int type;
+        final String groupTitle;
+        final int groupCount;
+        final DocumentEntry entry;
+
+        private HomeRow(int type, String groupTitle, int groupCount, DocumentEntry entry) {
+            this.type = type;
+            this.groupTitle = groupTitle;
+            this.groupCount = groupCount;
+            this.entry = entry;
+        }
+
+        static HomeRow group(String title, int count) {
+            return new HomeRow(ROW_GROUP, title, count, null);
+        }
+
+        static HomeRow document(DocumentEntry entry) {
+            return new HomeRow(ROW_DOCUMENT, null, 0, entry);
+        }
+    }
+
+    @Override
+    protected void attachBaseContext(Context newBase) {
+        String mode = newBase.getSharedPreferences(READER_PREFS_NAME, MODE_PRIVATE)
+                .getString("theme_mode", "system");
+        if ("dark".equals(mode) || "light".equals(mode)) {
+            Configuration configuration =
+                    new Configuration(newBase.getResources().getConfiguration());
+            configuration.uiMode =
+                    (configuration.uiMode & ~Configuration.UI_MODE_NIGHT_MASK)
+                            | ("dark".equals(mode)
+                            ? Configuration.UI_MODE_NIGHT_YES
+                            : Configuration.UI_MODE_NIGHT_NO);
+            super.attachBaseContext(newBase.createConfigurationContext(configuration));
+        } else {
+            super.attachBaseContext(newBase);
+        }
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -86,29 +145,63 @@ public final class MainActivity extends Activity {
         preferences = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
         readerPreferences = getSharedPreferences(READER_PREFS_NAME, MODE_PRIVATE);
         sortMode = preferences.getString("list_sort", SORT_RECENT);
+        appliedThemeMode = readerPreferences.getString("theme_mode", "system");
 
         emptyView = findViewById(R.id.empty_view);
         documentList = findViewById(R.id.document_list);
-        Button chooseButton = findViewById(R.id.choose_folder_button);
+        View chooseButton = findViewById(R.id.choose_folder_button);
         Button sortButton = findViewById(R.id.sort_button);
-        Button globalSearchButton = findViewById(R.id.global_search_button);
-        continueButton = findViewById(R.id.continue_button);
+        View globalSearchButton = findViewById(R.id.global_search_button);
+        continueCard = findViewById(R.id.continue_card);
+        continueTitle = findViewById(R.id.continue_title);
+        continueMeta = findViewById(R.id.continue_meta);
+        continuePercent = findViewById(R.id.continue_percent);
+        continueProgress = findViewById(R.id.continue_progress);
         globalSearchBar = findViewById(R.id.global_search_bar);
         globalSearchInput = findViewById(R.id.global_search_input);
         documentSectionTitle = findViewById(R.id.document_section_title);
+        documentCountView = findViewById(R.id.document_count);
         searchResultsHint = findViewById(R.id.search_results_hint);
 
-        adapter = new ArrayAdapter<DocumentEntry>(this, R.layout.item_document, documents) {
+        adapter = new ArrayAdapter<HomeRow>(this, R.layout.item_document, homeRows) {
+            @Override
+            public int getViewTypeCount() {
+                return 2;
+            }
+
+            @Override
+            public int getItemViewType(int position) {
+                HomeRow item = getItem(position);
+                return item == null ? ROW_DOCUMENT : item.type;
+            }
+
             @Override
             public View getView(int position, View convertView, ViewGroup parent) {
+                HomeRow item = getItem(position);
                 View row = convertView;
-                if (row == null) {
+                if (item != null && item.type == ROW_GROUP) {
+                    if (row == null || row.findViewById(R.id.document_group_title) == null) {
+                        row = LayoutInflater.from(getContext()).inflate(
+                                R.layout.item_document_group, parent, false);
+                    }
+                    TextView groupTitle = row.findViewById(R.id.document_group_title);
+                    TextView groupCount = row.findViewById(R.id.document_group_count);
+                    groupTitle.setText(item.groupTitle);
+                    groupCount.setText(getContext().getString(R.string.document_count, item.groupCount));
+                    return row;
+                }
+                if (row == null || row.findViewById(R.id.document_name) == null) {
                     row = LayoutInflater.from(getContext()).inflate(R.layout.item_document, parent, false);
                 }
-                DocumentEntry item = getItem(position);
                 TextView name = row.findViewById(R.id.document_name);
-                if (item != null) {
-                    name.setText(item.path);
+                TextView path = row.findViewById(R.id.document_path);
+                DocumentEntry document = item == null ? null : item.entry;
+                if (document != null) {
+                    name.setText(document.name);
+                    String parentPath = DocumentScanner.parentPath(document.path);
+                    path.setText(parentPath.isEmpty()
+                            ? "根目录"
+                            : parentPath.replace("/", " / "));
                 }
                 return row;
             }
@@ -137,10 +230,9 @@ public final class MainActivity extends Activity {
 
         chooseButton.setOnClickListener(view -> pickFolder());
         sortButton.setOnClickListener(view -> showSortDialog());
-        continueButton.setOnClickListener(view -> openLastDocument());
+        continueCard.setOnClickListener(view -> openLastDocument());
         globalSearchButton.setOnClickListener(view -> toggleGlobalSearch());
         findViewById(R.id.favorite_button).setOnClickListener(view -> showFavoritesDialog());
-        findViewById(R.id.global_search_submit).setOnClickListener(view -> performGlobalSearch());
         findViewById(R.id.global_search_clear).setOnClickListener(view -> clearGlobalSearch());
         searchDebounce = new Handler(Looper.getMainLooper());
         searchRunnable = this::performGlobalSearch;
@@ -186,8 +278,12 @@ public final class MainActivity extends Activity {
                 }
                 return;
             }
-            DocumentEntry entry = documents.get(position);
-            if (entry != null && treeUri != null) {
+            if (position < 0 || position >= homeRows.size()) {
+                return;
+            }
+            HomeRow row = homeRows.get(position);
+            DocumentEntry entry = row == null ? null : row.entry;
+            if (row != null && row.type == ROW_DOCUMENT && entry != null && treeUri != null) {
                 openDocument(treeUri.toString(), entry.path, entry.name, null, entry.uri.toString());
             }
         });
@@ -206,6 +302,12 @@ public final class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         ExternalDocumentCache.pruneAsync(getFilesDir(), readerPreferences, null);
+        String currentThemeMode = readerPreferences.getString("theme_mode", "system");
+        if (!currentThemeMode.equals(appliedThemeMode)) {
+            appliedThemeMode = currentThemeMode;
+            recreate();
+            return;
+        }
         updateContinueButton();
         if (!searchMode) {
             if (treeUri != null && documents.isEmpty()) {
@@ -324,7 +426,9 @@ public final class MainActivity extends Activity {
 
         treeUri = selected;
         documents.clear();
+        homeRows.clear();
         adapter.notifyDataSetChanged();
+        updateDocumentCount();
         preferences.edit()
                 .putString(PREF_TREE_URI, selected.toString())
                 .apply();
@@ -356,6 +460,8 @@ public final class MainActivity extends Activity {
         if (window != null) {
             window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
             window.setGravity(Gravity.BOTTOM);
+            window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            window.setDimAmount(0.32f);
             window.getAttributes().windowAnimations = R.style.PanelAnimations;
             window.setLayout(
                     ViewGroup.LayoutParams.MATCH_PARENT,
@@ -364,42 +470,66 @@ public final class MainActivity extends Activity {
     }
     private void showFavoritesDialog() {
         List<FavoriteEntry> favorites = FavoriteStore.load(readerPreferences);
+        LinearLayout panel = PanelUi.createSheet(this);
+        ImageButton closeButton = PanelUi.addHeader(this, panel, getString(R.string.favorites));
+
         if (favorites.isEmpty()) {
-            Toast.makeText(this, "暂无收藏", Toast.LENGTH_SHORT).show();
+            LinearLayout empty = new LinearLayout(this);
+            empty.setOrientation(LinearLayout.VERTICAL);
+            empty.setGravity(Gravity.CENTER_HORIZONTAL);
+            int verticalPadding = PanelUi.dp(this, 26);
+            empty.setPadding(0, verticalPadding, 0, verticalPadding);
+
+            ImageView icon = new ImageView(this);
+            icon.setImageResource(R.drawable.ic_star_outline);
+            icon.setImageTintList(ColorStateList.valueOf(getColor(R.color.text_tertiary)));
+            empty.addView(icon, new LinearLayout.LayoutParams(
+                    PanelUi.dp(this, 40), PanelUi.dp(this, 40)));
+
+            TextView emptyTitle = new TextView(this);
+            emptyTitle.setText(R.string.favorites_empty);
+            emptyTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
+            emptyTitle.setTextColor(getColor(R.color.text_secondary));
+            emptyTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            LinearLayout.LayoutParams emptyTitleParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            emptyTitleParams.topMargin = PanelUi.dp(this, 12);
+            empty.addView(emptyTitle, emptyTitleParams);
+
+            TextView emptyHint = new TextView(this);
+            emptyHint.setText(R.string.favorites_empty_hint);
+            emptyHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+            emptyHint.setTextColor(getColor(R.color.text_tertiary));
+            LinearLayout.LayoutParams emptyHintParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            emptyHintParams.topMargin = PanelUi.dp(this, 6);
+            empty.addView(emptyHint, emptyHintParams);
+
+            panel.addView(empty, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            AlertDialog dialog = new AlertDialog.Builder(this)
+                    .setView(panel)
+                    .create();
+            closeButton.setOnClickListener(view -> dialog.dismiss());
+            showBottomDialog(dialog);
             return;
         }
 
-        LinearLayout panel = new LinearLayout(this);
-        panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setBackgroundResource(R.drawable.panel_background);
-        int padding = Math.round(20 * getResources().getDisplayMetrics().density);
-        panel.setPadding(padding, padding, padding, padding);
-
-        TextView title = new TextView(this);
-        title.setText(R.string.favorites);
-        title.setTextSize(20);
-        title.setTextColor(getResources().getColor(R.color.text_primary));
-        title.setPadding(0, 0, 0, padding / 2);
-        panel.addView(title);
-
         ListView list = new ListView(this);
+        list.setDivider(null);
+        list.setDividerHeight(0);
+        list.setSelector(new ColorDrawable(Color.TRANSPARENT));
+        list.setClipToPadding(false);
+        list.setPadding(0, PanelUi.dp(this, 4), 0, 0);
         int desiredHeight = Math.min(
-                Math.round(420 * getResources().getDisplayMetrics().density),
-                Math.max(
-                        Math.round(140 * getResources().getDisplayMetrics().density),
-                        favorites.size() * Math.round(68 * getResources().getDisplayMetrics().density)));
+                PanelUi.dp(this, 430),
+                favorites.size() * PanelUi.dp(this, 68) + PanelUi.dp(this, 4));
         panel.addView(list, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 desiredHeight));
 
-        Button closeButton = new Button(this);
-        closeButton.setText(R.string.close);
-        panel.addView(closeButton);
-
-        AlertDialog dialog = new AlertDialog.Builder(this)
-                .setView(panel)
-                .create();
-
+        final AlertDialog[] dialogRef = new AlertDialog[1];
+        final Runnable[] closeOpenSwipe = {null};
         ArrayAdapter<FavoriteEntry> favoriteAdapter = new ArrayAdapter<FavoriteEntry>(
                 this,
                 R.layout.item_favorite,
@@ -411,15 +541,27 @@ public final class MainActivity extends Activity {
                     row = LayoutInflater.from(getContext()).inflate(R.layout.item_favorite, parent, false);
                 }
                 FavoriteEntry item = getItem(position);
+                ImageView icon = row.findViewById(R.id.favorite_icon);
                 TextView name = row.findViewById(R.id.favorite_name);
                 TextView subtitle = row.findViewById(R.id.favorite_subtitle);
                 Button deleteButton = row.findViewById(R.id.favorite_delete);
                 View content = row.findViewById(R.id.favorite_content);
                 if (item != null) {
-                    name.setText(item.displayLabel());
-                    subtitle.setText(item.section && item.sectionName != null
-                            ? "章节 · " + item.sectionName
-                            : "文档");
+                    String documentLabel = item.documentName != null && !item.documentName.trim().isEmpty()
+                            ? item.documentName
+                            : item.documentPath;
+                    if (documentLabel == null || documentLabel.trim().isEmpty()) {
+                        documentLabel = "文档";
+                    }
+                    if (item.section && item.sectionName != null && !item.sectionName.trim().isEmpty()) {
+                        name.setText(item.sectionName);
+                        subtitle.setText("章节 · " + documentLabel);
+                        icon.setImageResource(R.drawable.ic_bookmark);
+                    } else {
+                        name.setText(documentLabel);
+                        subtitle.setText("文档");
+                        icon.setImageResource(R.drawable.ic_file_text);
+                    }
                 }
 
                 final float[] downX = {0f};
@@ -427,26 +569,52 @@ public final class MainActivity extends Activity {
                 final boolean[] dragging = {false};
                 int slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
                 content.setTranslationX(0f);
-                deleteButton.setVisibility(View.INVISIBLE);
+                final Runnable hideDelete = () -> {
+                    deleteButton.setAlpha(0f);
+                    deleteButton.setVisibility(View.INVISIBLE);
+                };
+                hideDelete.run();
                 content.setOnClickListener(view -> {
-                    if (deleteButton.getVisibility() == View.VISIBLE) {
-                        deleteButton.setVisibility(View.INVISIBLE);
-                        deleteButton.setAlpha(0f);
+                    if (closeOpenSwipe[0] != null && closeOpenSwipe[0] != hideDelete) {
+                        closeOpenSwipe[0].run();
+                        closeOpenSwipe[0] = null;
                         return;
                     }
-                    dialog.dismiss();
+                    if (deleteButton.getVisibility() == View.VISIBLE) {
+                        hideDelete.run();
+                        closeOpenSwipe[0] = null;
+                        return;
+                    }
+                    AlertDialog dialog = dialogRef[0];
+                    if (dialog != null) {
+                        dialog.dismiss();
+                    }
                     if (item != null) {
                         openFavorite(item);
                     }
                 });
                 deleteButton.setOnClickListener(view -> {
                     if (item != null) {
+                        closeOpenSwipe[0] = null;
                         FavoriteStore.remove(readerPreferences, item);
                         ExternalDocumentCache.pruneAsync(getFilesDir(), readerPreferences, null);
                         favorites.remove(item);
                         notifyDataSetChanged();
                         if (favorites.isEmpty()) {
-                            dialog.dismiss();
+                            AlertDialog dialog = dialogRef[0];
+                            if (dialog != null) {
+                                dialog.dismiss();
+                            }
+                            if (!isFinishing()) {
+                                handler.post(MainActivity.this::showFavoritesDialog);
+                            }
+                        } else {
+                            ViewGroup.LayoutParams listParams = list.getLayoutParams();
+                            listParams.height = Math.min(
+                                    PanelUi.dp(MainActivity.this, 430),
+                                    favorites.size() * PanelUi.dp(MainActivity.this, 68)
+                                            + PanelUi.dp(MainActivity.this, 4));
+                            list.setLayoutParams(listParams);
                         }
                     }
                 });
@@ -462,13 +630,18 @@ public final class MainActivity extends Activity {
                         float dx = event.getX() - downX[0];
                         float dy = event.getY() - downY[0];
                         if (!dragging[0]
-                                && Math.abs(dx) > slop
+                                && dx < -slop
                                 && Math.abs(dx) > Math.abs(dy)) {
                             dragging[0] = true;
+                            Runnable previous = closeOpenSwipe[0];
+                            if (previous != null) {
+                                previous.run();
+                            }
+                            closeOpenSwipe[0] = hideDelete;
                         }
                         if (dragging[0]) {
                             list.requestDisallowInterceptTouchEvent(true);
-                            int width = Math.max(deleteButton.getWidth(), Math.round(72 * getResources().getDisplayMetrics().density));
+                            int width = Math.max(deleteButton.getWidth(), PanelUi.dp(MainActivity.this, 68));
                             float progress = Math.max(0f, Math.min(1f, -dx / width));
                             deleteButton.setVisibility(View.VISIBLE);
                             deleteButton.setAlpha(progress);
@@ -478,25 +651,28 @@ public final class MainActivity extends Activity {
                     }
                     if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
                         if (dragging[0]) {
-                            int width = Math.max(deleteButton.getWidth(), Math.round(72 * getResources().getDisplayMetrics().density));
                             float progress = deleteButton.getAlpha();
                             boolean open = progress >= 0.35f;
                             deleteButton.setAlpha(open ? 1f : 0f);
                             deleteButton.setVisibility(open ? View.VISIBLE : View.INVISIBLE);
                             list.requestDisallowInterceptTouchEvent(false);
                             dragging[0] = false;
+                            if (!open && closeOpenSwipe[0] == hideDelete) {
+                                closeOpenSwipe[0] = null;
+                            }
                             return true;
                         }
                     }
                     return false;
-                });                return row;
+                });
+                return row;
             }
         };
         list.setAdapter(favoriteAdapter);
-        list.setOnItemClickListener((parent, view, position, id) -> {
-            dialog.dismiss();
-            openFavorite(favorites.get(position));
-        });
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setView(panel)
+                .create();
+        dialogRef[0] = dialog;
         closeButton.setOnClickListener(view -> dialog.dismiss());
         showBottomDialog(dialog);
     }
@@ -623,15 +799,32 @@ public final class MainActivity extends Activity {
         String lastName = readerPreferences.getString("last_document_name", null);
         boolean hasCache = lastCachePath != null && new File(lastCachePath).isFile();
         if (!hasCache && lastUri == null && (lastTree == null || lastPath == null || !hasPersistedReadPermission(Uri.parse(lastTree)))) {
-            continueButton.setVisibility(View.GONE);
+            continueCard.setVisibility(View.GONE);
             return;
         }
-        continueButton.setVisibility(View.VISIBLE);
         String label = lastName != null ? lastName : (lastUri != null ? lastUri : lastCachePath);
-        if (label == null) {
+        if (label == null || label.trim().isEmpty()) {
             label = lastPath;
         }
-        continueButton.setText("继续阅读：" + label);
+        if (label == null || label.trim().isEmpty()) {
+            label = "文档";
+        }
+        continueCard.setVisibility(View.VISIBLE);
+        continueTitle.setText(label);
+
+        int percent = readerPreferences.getInt("last_progress_percent", 0);
+        percent = Math.max(0, Math.min(100, percent));
+        continueProgress.setProgress(percent);
+        continuePercent.setText(percent > 0
+                ? percent + "%"
+                : getString(R.string.continue_empty));
+
+        String section = readerPreferences.getString("last_section", "");
+        if (section != null && !section.trim().isEmpty() && !"正文".equals(section.trim())) {
+            continueMeta.setText(section.trim());
+        } else {
+            continueMeta.setText(R.string.continue_saved_position);
+        }
     }
 
     private void toggleGlobalSearch() {
@@ -662,6 +855,7 @@ public final class MainActivity extends Activity {
         searchMode = true;
         final int generation = ++searchGeneration;
         documentSectionTitle.setText(R.string.search_results);
+        updateDocumentCount();
         searchResultsHint.setVisibility(View.VISIBLE);
         searchResultsHint.setText("正在搜索…");
         emptyView.setVisibility(View.GONE);
@@ -760,7 +954,7 @@ public final class MainActivity extends Activity {
         documentSectionTitle.setText(R.string.recent_documents);
         documentList.setAdapter(adapter);
         searchResults.clear();
-        adapter.notifyDataSetChanged();
+        rebuildHomeRows();
         updateEmptyState();
     }
 
@@ -779,16 +973,56 @@ public final class MainActivity extends Activity {
             }
         }
 
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.sort_title)
-                .setSingleChoiceItems(labels, selected, (dialog, which) -> {
-                    sortMode = modes[which];
-                    preferences.edit().putString("list_sort", sortMode).apply();
-                    sortDocuments();
+        LinearLayout panel = PanelUi.createSheet(this);
+        ImageButton closeButton = PanelUi.addHeader(this, panel, getString(R.string.sort_title));
+        final AlertDialog[] dialogRef = new AlertDialog[1];
+        for (int index = 0; index < labels.length; index++) {
+            final int which = index;
+            boolean active = index == selected;
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(PanelUi.dp(this, 8), 0, PanelUi.dp(this, 8), 0);
+            PanelUi.applySelectableBackground(this, row);
+
+            TextView label = new TextView(this);
+            label.setText(labels[index]);
+            label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
+            label.setTextColor(getColor(active ? R.color.primary : R.color.text_primary));
+            label.setTypeface(Typeface.create(
+                    active ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
+            row.addView(label, new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            ImageView check = new ImageView(this);
+            check.setImageResource(R.drawable.ic_check);
+            check.setImageTintList(ColorStateList.valueOf(getColor(R.color.primary)));
+            check.setVisibility(active ? View.VISIBLE : View.INVISIBLE);
+            row.addView(check, new LinearLayout.LayoutParams(
+                    PanelUi.dp(this, 20), PanelUi.dp(this, 20)));
+
+            row.setOnClickListener(view -> {
+                sortMode = modes[which];
+                preferences.edit().putString("list_sort", sortMode).apply();
+                sortDocuments();
+                AlertDialog dialog = dialogRef[0];
+                if (dialog != null) {
                     dialog.dismiss();
-                })
-                .setNegativeButton(R.string.close, null)
-                .show();
+                }
+            });
+            LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, PanelUi.dp(this, 48));
+            if (index == 0) {
+                rowParams.topMargin = PanelUi.dp(this, 2);
+            }
+            panel.addView(row, rowParams);
+        }
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setView(panel)
+                .create();
+        dialogRef[0] = dialog;
+        closeButton.setOnClickListener(view -> dialog.dismiss());
+        showBottomDialog(dialog);
     }
 
     private void loadDocuments() {
@@ -849,9 +1083,45 @@ public final class MainActivity extends Activity {
             return hierarchy != 0 ? hierarchy : secondary.compare(left, right);
         };
         Collections.sort(documents, comparator);
-        if (adapter != null && !searchMode) {
+        if (!searchMode) {
+            rebuildHomeRows();
+        }
+    }
+
+    private void rebuildHomeRows() {
+        homeRows.clear();
+        int index = 0;
+        while (index < documents.size()) {
+            String parentPath = DocumentScanner.parentPath(documents.get(index).path);
+            int end = index + 1;
+            while (end < documents.size()
+                    && parentPath.equals(DocumentScanner.parentPath(documents.get(end).path))) {
+                end++;
+            }
+            homeRows.add(HomeRow.group(
+                    parentPath.isEmpty() ? "根目录" : parentPath.replace("/", " / "),
+                    end - index));
+            for (int cursor = index; cursor < end; cursor++) {
+                homeRows.add(HomeRow.document(documents.get(cursor)));
+            }
+            index = end;
+        }
+        if (adapter != null) {
             adapter.notifyDataSetChanged();
         }
+        updateDocumentCount();
+    }
+
+    private void updateDocumentCount() {
+        if (documentCountView == null) {
+            return;
+        }
+        if (searchMode || loadingDocuments || treeUri == null || documents.isEmpty()) {
+            documentCountView.setVisibility(View.GONE);
+            return;
+        }
+        documentCountView.setText(getString(R.string.document_count, documents.size()));
+        documentCountView.setVisibility(View.VISIBLE);
     }
 
     private int compareHierarchy(String leftPath, String rightPath) {
@@ -879,7 +1149,9 @@ public final class MainActivity extends Activity {
         if (!searchMode && loadingDocuments) {
             emptyView.setVisibility(View.VISIBLE);
             emptyView.setText(R.string.scanning_documents);
+            setEmptyIcon(R.drawable.ic_empty_documents);
             documentList.setVisibility(View.GONE);
+            updateDocumentCount();
             return;
         }
         boolean empty = searchMode ? searchResults.isEmpty() : documents.isEmpty();
@@ -887,11 +1159,27 @@ public final class MainActivity extends Activity {
         documentList.setVisibility(empty ? View.GONE : View.VISIBLE);
         if (searchMode && empty) {
             emptyView.setText(R.string.search_no_result);
+            setEmptyIcon(R.drawable.ic_search);
         } else if (treeUri != null) {
             emptyView.setText(R.string.empty_markdown_documents);
+            setEmptyIcon(R.drawable.ic_empty_documents);
         } else {
             emptyView.setText(R.string.empty_documents);
+            setEmptyIcon(R.drawable.ic_empty_documents);
         }
+        updateDocumentCount();
+    }
+
+    private void setEmptyIcon(int drawableRes) {
+        Drawable drawable = getDrawable(drawableRes);
+        if (drawable == null) {
+            return;
+        }
+        drawable = drawable.mutate();
+        drawable.setTint(getColor(R.color.text_tertiary));
+        int size = PanelUi.dp(this, drawableRes == R.drawable.ic_search ? 30 : 40);
+        drawable.setBounds(0, 0, size, size);
+        emptyView.setCompoundDrawables(null, drawable, null, null);
     }
 
     private boolean hasPersistedReadPermission(Uri uri) {
