@@ -1,6 +1,13 @@
 name: Android Release
 
 on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Existing release tag to rebuild, for example v1.1.0"
+        required: true
+        default: "v1.1.0"
+        type: string
   push:
     tags:
       - "v*"
@@ -11,6 +18,8 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
+    env:
+      RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -47,11 +56,16 @@ jobs:
       - name: Prepare release files
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/release/app-release.apk "dist/MarkdownReader-${GITHUB_REF_NAME}.apk"
+          cp app/build/outputs/apk/release/app-release.apk "dist/MarkdownReader-${RELEASE_TAG}.apk"
           cd dist
-          sha256sum "MarkdownReader-${GITHUB_REF_NAME}.apk" > "MarkdownReader-${GITHUB_REF_NAME}.sha256"
+          sha256sum "MarkdownReader-${RELEASE_TAG}.apk" > "MarkdownReader-${RELEASE_TAG}.sha256"
 
-      - name: Create GitHub Release
+      - name: Create or update GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --generate-notes --title "Markdown 阅读器 $GITHUB_REF_NAME"
+        run: |
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" dist/* --clobber
+          else
+            gh release create "$RELEASE_TAG" dist/* --generate-notes --title "Markdown 阅读器 $RELEASE_TAG"
+          fi
