@@ -1,0 +1,16 @@
+markdown-it 14.1.0
+Copyright (c) 2014 Vitaly Puzrin, Alex Kocharin
+License: MIT
+https://github.com/markdown-it/markdown-it
+
+Mermaid 13.0.0
+Copyright (c) 2014-2026 Knut Sveidqvist and contributors
+License: MIT
+https://github.com/mermaid-js/mermaid
+
+Highlight.js 11.11.1
+Copyright (c) 2006-2024 Josh Goebel and contributors
+License: BSD-3-Clause
+https://github.com/highlightjs/highlight.js
+
+This application bundles the libraries above solely to render Markdown documents.
