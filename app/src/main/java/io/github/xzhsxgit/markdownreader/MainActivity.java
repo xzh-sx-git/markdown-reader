@@ -1,4 +1,4 @@
-package com.example.markdownreader;
+package io.github.xzhsxgit.markdownreader;
 
 import android.app.Activity;
 import android.content.ActivityNotFoundException;

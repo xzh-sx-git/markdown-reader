@@ -1,4 +1,4 @@
-package com.example.markdownreader;
+package io.github.xzhsxgit.markdownreader;
 
 public final class DocumentSearchResult {
     public final DocumentEntry document;
